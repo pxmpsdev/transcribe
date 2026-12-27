@@ -1,0 +1,17 @@
+{
+  "name": "desktop-transcribe",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Lokale Video- und Archiv-Transkription für das Terminal",
+  "engines": { "node": ">=22" },
+  "bin": { "transcribe": "bin/transcribe.mjs" },
+  "scripts": {
+    "start": "node bin/transcribe.mjs",
+    "setup": "node bin/transcribe.mjs --setup",
+    "doctor": "node bin/transcribe.mjs --doctor",
+    "test": "node --test test/*.test.mjs",
+    "test:voice": "node test/voice-smoke.mjs"
+  },
+  "dependencies": { "megajs": "^1.3.10", "prompts": "^2.4.2" }
+}

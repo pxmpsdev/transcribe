@@ -1,0 +1,9 @@
+node_modules/
+models/
+transcripts/
+*.log
+.DS_Store
+.env
+*.bin
+.env.*
+!.env.example
