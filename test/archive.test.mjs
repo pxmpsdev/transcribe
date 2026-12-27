@@ -12,10 +12,10 @@ let root, runtime, clip;
 before(async () => {
   root = await mkdtemp(join(tmpdir(), 'transcribe-test-'));
   runtime = await tools();
-  assert.ok(runtime.ffmpeg && runtime.ffprobe && runtime.sevenzip, 'FFmpeg und 7-Zip müssen installiert sein.');
+  assert.ok(runtime.ffmpeg && runtime.ffprobe && runtime.sevenzip, 'FFmpeg and 7-Zip must be installed.');
   clip = join(root, 'clip.ts');
   await run(runtime.ffmpeg, ['-nostdin', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=64x64:r=10:d=1', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', '-c:v', 'libx264', '-c:a', 'aac', '-shortest', '-f', 'mpegts', clip]);
-  await writeFile(join(root, 'notes.txt'), 'Diese Datei enthält keine Tonspur.');
+  await writeFile(join(root, 'notes.txt'), 'This file has no audio track.');
 });
 after(async () => { if (root) await rm(root, { recursive: true, force: true }); });
 const options = () => ({ tools: runtime, signal: new AbortController().signal });
@@ -88,11 +88,11 @@ test('missing numeric and RAR volumes are reported clearly', async () => {
   await mkdir(directory);
   await writeFile(join(directory, 'archive.001'), 'a');
   await writeFile(join(directory, 'archive.003'), 'c');
-  await assert.rejects(volumeGroup(join(directory, 'archive.003')), /002.*fehlt/);
+  await assert.rejects(volumeGroup(join(directory, 'archive.003')), /002.*missing/);
   await writeFile(join(directory, 'archive.part03.rar'), 'c');
-  await assert.rejects(volumeGroup(join(directory, 'archive.part03.rar')), /001.*fehlt/);
+  await assert.rejects(volumeGroup(join(directory, 'archive.part03.rar')), /001.*missing/);
   await writeFile(join(directory, 'archive.r00'), 'c');
-  await assert.rejects(volumeGroup(join(directory, 'archive.r00')), /erste Teil .rar fehlt/);
+  await assert.rejects(volumeGroup(join(directory, 'archive.r00')), /first .rar part is missing/);
 });
 
 test('archive listings reject traversal, links and excessive extraction sizes', () => {

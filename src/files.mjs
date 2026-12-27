@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 export const projectRoot = fileURLToPath(new URL('../', import.meta.url));
 
 export function safeName(name) {
-  const clean = name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/^\.+/, '').trim() || 'Datei';
+  const clean = name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/^\.+/, '').trim() || 'File';
   if (Buffer.byteLength(clean) <= 200) return clean;
   const suffix = clean.match(/(\.part\d+\.rar|\.(?:zip|7z|rar)\.\d{3,}|\.\d{3,}|\.[rz]\d+|\.[^.]{1,12})$/i)?.[1] || '';
   const prefix = Array.from(suffix ? clean.slice(0, -suffix.length) : clean);
@@ -34,7 +34,7 @@ export function parsePastedSources(value) {
     else token += char;
   }
   if (escaped) token += '\\';
-  if (quote) throw new Error('Ein Anführungszeichen ist noch offen. Bitte den vollständigen Dateipfad einfügen.');
+  if (quote) throw new Error('Unclosed quote. Paste the complete file path.');
   if (token) tokens.push(token);
   return tokens;
 }
@@ -47,7 +47,7 @@ export async function parseInteractiveSources(value) {
 export async function assertFreeSpace(directory, bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return;
   const fs = await statfs(directory);
-  if (fs.bavail * fs.bsize < bytes + 32 * 1024 * 1024) throw new Error(`Nicht genügend freier Speicher für ${Math.ceil(bytes / 1024 ** 3)} GB in ${directory}.`);
+  if (fs.bavail * fs.bsize < bytes + 32 * 1024 * 1024) throw new Error(`Not enough free disk space for ${Math.ceil(bytes / 1024 ** 3)} GB in ${directory}.`);
 }
 
 export async function* walk(directory) {
@@ -63,7 +63,7 @@ export async function validateExtractedTree(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const path = join(directory, entry.name);
     const info = await lstat(path);
-    if (info.isSymbolicLink() || (!info.isFile() && !info.isDirectory())) throw new Error('Das Archiv enthält einen nicht unterstützten Link oder Spezialdateieintrag.');
+    if (info.isSymbolicLink() || (!info.isFile() && !info.isDirectory())) throw new Error('The archive contains an unsupported link or special file.');
     if (info.isDirectory()) await validateExtractedTree(path);
   }
 }
@@ -71,13 +71,13 @@ export async function validateExtractedTree(directory) {
 export function validateArchiveEntry(path) {
   const normalized = path.replaceAll('\\', '/');
   if (normalized.includes('\0') || normalized.startsWith('/') || /^[a-zA-Z]:/.test(normalized) || normalized.split('/').includes('..')) {
-    throw new Error('Das Archiv enthält einen Dateipfad außerhalb seines Zielordners.');
+    throw new Error('The archive contains a path outside its destination.');
   }
 }
 
 export async function downloadHttp(url, directory, { signal, onProgress = () => {}, fallbackName = 'Download.bin', fixedName } = {}) {
   const response = await fetch(url, { signal, redirect: 'follow', headers: { 'accept-encoding': 'identity' } });
-  if (!response.ok || !response.body) { await response.body?.cancel(); throw new Error(`Download fehlgeschlagen (HTTP ${response.status}).`); }
+  if (!response.ok || !response.body) { await response.body?.cancel(); throw new Error(`Download failed (HTTP ${response.status}).`); }
   const encoding = response.headers.get('content-encoding');
   const total = encoding && encoding !== 'identity' ? 0 : Number(response.headers.get('content-length')) || 0;
   const disposition = response.headers.get('content-disposition') || '';
@@ -90,12 +90,12 @@ export async function downloadHttp(url, directory, { signal, onProgress = () => 
   await assertFreeSpace(directory, total);
   const path = join(directory, name);
   const partial = `${path}.download`;
-  try { await stat(path); throw new Error(`Der Downloadname ${name} ist doppelt. Bitte die Quellen getrennt verarbeiten.`); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  try { await stat(path); throw new Error(`Duplicate download name ${name}. Process these sources separately.`); } catch (error) { if (error.code !== 'ENOENT') throw error; }
   let loaded = 0;
   try {
     const counted = new Transform({ transform(chunk, _, callback) { loaded += chunk.length; onProgress({ name, loaded, total }); callback(null, chunk); } });
     await pipeline(Readable.fromWeb(response.body), counted, createWriteStream(partial, { flags: 'wx' }), { signal });
-    if (total && loaded !== total) throw new Error('Der Download ist unvollständig. Bitte erneut versuchen.');
+    if (total && loaded !== total) throw new Error('The download is incomplete. Please retry.');
     await rename(partial, path);
     return path;
   } catch (error) { await rm(partial, { force: true }); throw error; }

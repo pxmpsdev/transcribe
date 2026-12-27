@@ -20,7 +20,7 @@ test('HTTP downloads stream exact bytes and retain encoded archive filenames', a
     const path = await downloadHttp(`http://127.0.0.1:${server.address().port}/download?id=1`, directory);
     assert.ok(path.endsWith('Kurs Wien.7z.001'));
     assert.deepEqual(await readFile(path), content);
-    await assert.rejects(downloadHttp(`http://127.0.0.1:${server.address().port}/download?id=1`, directory), /doppelt/);
+    await assert.rejects(downloadHttp(`http://127.0.0.1:${server.address().port}/download?id=1`, directory), /Duplicate/);
   } finally { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); await rm(directory, { recursive: true, force: true }); }
 });
 
@@ -35,6 +35,6 @@ test('MEGA folders download every archive volume using the SDK stream interface'
     assert.equal(await readFile(paths[1], 'utf8'), 'def');
     assert.equal(isMegaUrl('https://mega.nz/file/a#key'), true);
     assert.equal(isMegaUrl('https://not-mega.nz/file/a#key'), false);
-    await assert.rejects(downloadMega('https://mega.nz/file/test', directory), /schlüssel/i);
+    await assert.rejects(downloadMega('https://mega.nz/file/test', directory), /key/i);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });

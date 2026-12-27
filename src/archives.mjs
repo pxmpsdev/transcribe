@@ -23,7 +23,7 @@ export async function archiveSignature(path) {
 
 function continuous(parts, firstNumber, label) {
   for (let index = 0; index < parts.length; index++) {
-    if (parts[index].number !== index + firstNumber) throw new Error(`${label}: Archivteil ${String(index + firstNumber).padStart(3, '0')} fehlt. Alle Teile müssen im selben Ordner liegen.`);
+    if (parts[index].number !== index + firstNumber) throw new Error(`${label}: Archive part ${String(index + firstNumber).padStart(3, '0')} is missing. Keep all parts in the same folder.`);
   }
 }
 
@@ -49,7 +49,7 @@ export async function volumeGroup(path) {
     const zip = /^z|zip$/i.test(old[2]);
     const extension = zip ? 'zip' : 'rar';
     const rootName = names.find((entry) => entry.toLowerCase() === `${old[1]}.${extension}`.toLowerCase());
-    if (!rootName) throw new Error(`${old[1]}: Der erste Teil .${extension} fehlt.`);
+    if (!rootName) throw new Error(`${old[1]}: The first .${extension} part is missing.`);
     const pattern = new RegExp(`^${escaped(old[1])}\\.${zip ? 'z' : 'r'}(\\d{2,})$`, 'i');
     const extra = names.map((entry) => ({ entry, match: entry.match(pattern) })).filter(({ match }) => match).map(({ entry, match }) => ({ path: join(directory, entry), number: Number(match[1]) })).sort((a, b) => a.number - b.number);
     if (extra.length) continuous(extra, zip ? 1 : 0, old[1]);
@@ -69,19 +69,19 @@ export function parseArchiveListing(text, { maxExtractBytes = 100 * 1024 ** 3, m
     }
     if (!fields.Path || fields.Type) continue;
     validateArchiveEntry(fields.Path);
-    if (fields['Symbolic Link'] || fields['Hard Link'] || /(^|\s)l[rwx-]{9}/.test(fields.Attributes || '')) throw new Error('Das Archiv enthält symbolische oder harte Links.');
+    if (fields['Symbolic Link'] || fields['Hard Link'] || /(^|\s)l[rwx-]{9}/.test(fields.Attributes || '')) throw new Error('The archive contains symbolic or hard links.');
     const size = Number(fields.Size || 0);
-    if (!Number.isSafeInteger(size) || size < 0) throw new Error('Das Archiv meldet eine ungültige Dateigröße.');
+    if (!Number.isSafeInteger(size) || size < 0) throw new Error('The archive reports an invalid file size.');
     total += size;
-    if (total > maxExtractBytes) throw new Error('Das entpackte Archiv überschreitet das Limit. Bei Bedarf --max-extract-gb erhöhen.');
+    if (total > maxExtractBytes) throw new Error('Extracted archive exceeds the limit. Increase --max-extract-gb if needed.');
     entries.push({ path: fields.Path, size });
-    if (entries.length > maxFiles) throw new Error(`Das Archiv enthält mehr als ${maxFiles} Einträge.`);
+    if (entries.length > maxFiles) throw new Error(`The archive contains more than ${maxFiles} entries.`);
   }
   return { entries, total };
 }
 
 export async function extractArchive(path, workspace, options) {
-  if (!options.tools.sevenzip) throw new Error('7-Zip fehlt. Installieren mit: brew install sevenzip');
+  if (!options.tools.sevenzip) throw new Error('7-Zip is missing. Install with: brew install sevenzip');
   let password = options.password || '';
   for (let attempt = 0; attempt < 3; attempt++) {
     options.signal?.throwIfAborted();
@@ -91,7 +91,7 @@ export async function extractArchive(path, workspace, options) {
       const listing = await run(options.tools.sevenzip, ['l', '-slt', '-ba', '-sccUTF-8', `-p${password}`, '--', path], { signal: options.signal, timeout: 120_000 });
       const { total } = parseArchiveListing(listing.stdout, options);
       await assertFreeSpace(output, total);
-      options.log?.(`Entpacken: ${basename(path)}`);
+      options.log?.(`Extracting: ${basename(path)}`);
       await run(options.tools.sevenzip, ['x', '-y', '-bd', '-bb0', '-bso0', '-bsp0', '-bse2', '-sccUTF-8', `-p${password}`, `-o${output}`, '--', path], { signal: options.signal });
       await validateExtractedTree(output);
       return output;
@@ -99,13 +99,13 @@ export async function extractArchive(path, workspace, options) {
       if (options.signal?.aborted) throw error;
       if (/password|encrypted|passwort/i.test(error.stderr || error.message) && options.askPassword && attempt < 2) {
         password = await options.askPassword(basename(path), attempt > 0 || Boolean(password));
-        if (!password) throw new Error(`Für ${basename(path)} wird das Archivpasswort benötigt.`);
+        if (!password) throw new Error(`An archive password is required for ${basename(path)}.`);
         continue;
       }
-      throw new Error(`Archiv ${basename(path)} konnte nicht entpackt werden. ${/missing|unexpected end|data error|crc|cannot find|can not open|unexpected.*end/i.test(error.message) ? 'Bitte alle Archivteile und das Passwort prüfen.' : error.message}`);
+      throw new Error(`Could not extract ${basename(path)}. ${/missing|unexpected end|data error|crc|cannot find|can not open|unexpected.*end/i.test(error.message) ? 'Check all archive parts and the password.' : error.message}`);
     }
   }
-  throw new Error('Das Archivpasswort wurde nicht akzeptiert.');
+  throw new Error('The archive password was not accepted.');
 }
 
 export async function probeMedia(path, ffprobe, signal) {
@@ -122,7 +122,7 @@ export async function discoverMedia(paths, workspace, options) {
   const seen = new Set();
   async function visit(path, label, depth = 0) {
     options.signal?.throwIfAborted();
-    if (depth > 8) throw new Error('Das Archiv ist mehr als acht Ebenen verschachtelt.');
+    if (depth > 8) throw new Error('Archive nesting exceeds eight levels.');
     const info = await stat(path);
     if (info.isDirectory()) {
       for await (const child of walk(path)) await guardedVisit(child, `${label}/${relative(path, child)}`, depth);
@@ -136,7 +136,7 @@ export async function discoverMedia(paths, workspace, options) {
     path = group.first;
     let signature = await archiveSignature(path);
     if (group.numeric && signature !== 'rar') {
-      options.log?.(`Dateiteile zusammenfügen: ${basename(group.first)} (${group.parts.length} Teile)`);
+      options.log?.(`Joining file parts: ${basename(group.first)} (${group.parts.length} parts)`);
       path = await joinParts(group.parts, join(workspace, 'assembled', randomUUID(), safeName(group.base)), options.signal);
       signature = await archiveSignature(path);
       label = label.replace(/\.\d{3,}$/, '');

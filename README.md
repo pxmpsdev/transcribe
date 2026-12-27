@@ -1,85 +1,133 @@
+<div align="center">
+
 # Transcribe
 
-Eigenständiges Terminaltool: Videos, Audios, Ordner, Archive und MEGA-Links hinein, Textdateien heraus. Die Spracherkennung läuft lokal mit [whisper.cpp](https://github.com/ggml-org/whisper.cpp). Kein API-Schlüssel erforderlich.
+**Local video and audio transcription for macOS.**
 
-## Öffnen
+[![macOS](https://img.shields.io/badge/macOS-supported-black?logo=apple)](https://www.apple.com/macos/)
+[![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![Whisper](https://img.shields.io/badge/Engine-whisper.cpp-blue)](https://github.com/ggml-org/whisper.cpp)
 
-Im Terminal von jedem Ordner aus:
+[Quick start](#quick-start) · [Usage](#usage) · [Models](#models) · [Archives and links](#archives-and-links) · [Development](#development)
+
+</div>
+
+Transcribe turns recordings, folders, archives and MEGA links into searchable text files. Speech recognition runs on your Mac using whisper.cpp. No API key or transcription subscription is required.
+
+## Quick start
+
+Install [Homebrew](https://brew.sh) if it is not already installed. Then clone the repository and run the installer.
+
+```sh
+git clone https://github.com/pxmpsdev/transcribe.git
+cd transcribe
+./install.sh
+```
+
+Open a new terminal and run
 
 ```sh
 transcribe
 ```
 
-Es öffnet sich eine Übersicht mit Bereitschaftsstatus, Sprache, Modell, Zeitstempeln und der Anzahl gespeicherter Transkripte. „Transkription starten“ wählen, Datei/Ordner ins Terminal ziehen oder Link einfügen. Sprache, Zeitstempel, Modell, Rechenleistung und Ausgabeordner lassen sich unter „Einstellungen“ für die laufende Sitzung ändern. Alternativ `Transcribe.command` in diesem Projekt doppelklicken.
+The installer installs the required tools through Homebrew, installs Node dependencies, registers the command in `~/.local/bin`, and downloads the default model. It adds the command directory to `~/.zprofile` if needed. Keep the project directory in place after installation.
 
-„Gespeicherte Transkripte“ zeigt die Aufnahmen nach Videoname, Datum, Uhrzeit und Dauer. Du kannst Textdateien direkt öffnen oder den jeweiligen Ordner im Finder anzeigen. Während einer Transkription werden die gefundenen Aufnahmen, die aktuelle Datei, der Abschnitt und die verstrichene Zeit angezeigt. Prozentangaben gibt es beim tatsächlichen Downloadfortschritt; die lokale Erkennung zeigt eine laufende Statusanzeige.
+Internet access and enough disk space are required for installation and the first model download. Local transcription works offline afterward.
 
-## Direkt verwenden
+## Usage
+
+Use the interactive menu to start a transcription, browse saved transcripts, change session settings or check the installation.
 
 ```sh
-transcribe "$HOME/Downloads/Aufnahme.ts"
-transcribe "$HOME/Downloads/Kurs.zip"
-transcribe "$HOME/Downloads/Kurs.part01.rar"
-transcribe "$HOME/Downloads/Kurs.7z.001"
-transcribe "$HOME/Downloads/Aufnahme.ts.001"
-transcribe "$HOME/Downloads/Mein Kurs"
-transcribe "https://mega.nz/file/DATEI#VOLLSTAENDIGER_SCHLUESSEL"
-transcribe "https://mega.nz/folder/ORDNER#VOLLSTAENDIGER_SCHLUESSEL"
-transcribe "/Pfad/Video1.mkv" "/Pfad/Video2.mov" -l de --timestamps --open
+transcribe "$HOME/Downloads/Recording.ts"
+transcribe "$HOME/Downloads/Course.zip"
+transcribe "$HOME/Downloads/Course.7z.001"
+transcribe "$HOME/Downloads/Course folder"
+transcribe "https://mega.nz/file/FILE#SHARE_KEY"
+transcribe "https://mega.nz/folder/FOLDER#SHARE_KEY"
+transcribe "lecture-1.mp4" "lecture-2.mkv" --language en --timestamps
 ```
 
-Links im Terminal immer in Anführungszeichen setzen. MEGA-Dateien und komplette MEGA-Ordner werden heruntergeladen; der Link braucht den vollständigen Freigabeschlüssel hinter dem `#`. Öffentliche direkte HTTP-/HTTPS-Downloadlinks funktionieren ebenfalls. Ein Link auf eine Videoplattform oder Loginseite ist kein direkter Dateidownload.
+### Options
 
-## Formate und Archive
+| Option | Purpose |
+| --- | --- |
+| `--language en` | Set the spoken language; default is automatic detection |
+| `--model medium` | Select a local Whisper model |
+| `--timestamps` | Include time positions in the transcript |
+| `--output PATH` | Choose an output directory |
+| `--cpu` | Run on CPU instead of GPU |
+| `--open` | Open the result folder in Finder |
+| `--history` | List saved transcripts |
+| `--doctor` | Check installed tools and the selected model |
+| `--setup` | Download the selected model |
+| `--help` | Show all options |
 
-Die Dateiendung entscheidet nicht über die Erkennung. FFmpeg prüft den tatsächlichen Inhalt und liest die erste Audiospur. Damit funktionieren unter anderem `.ts`/MPEG-TS, MP4, MKV, MOV, WEBM, AVI, M2TS, VOB, FLV, MP3, WAV, FLAC und Medien mit umbenannter oder fehlender Endung, sofern der installierte FFmpeg-Build den enthaltenen Codec lesen kann. Auch rein lokale Playlists mit vorhandenen lokalen Segmenten können verarbeitet werden.
+## Models
 
-ZIP, RAR, 7z, TAR, GZIP, BZIP2, XZ und verschachtelte Archive werden zunächst mit [7-Zip](https://www.7-zip.org/) entpackt. Danach werden alle enthaltenen Aufnahmen mit Tonspur verarbeitet. PDF-, Bild- und Textdateien werden übersprungen.
+The default is **Large V3 Turbo**, a fast large model suited to many spoken course recordings. Quality varies with language, recording quality and terminology.
 
-Mehrteilige Archive: **Alle Teile müssen vollständig im selben Ordner liegen.** Das Tool erkennt `.001/.002/…`, `.part01.rar/.part02.rar/…`, `.rar/.r00/…` und `.zip/.z01/…`. Du kannst einen beliebigen vorhandenen Teil angeben; Transcribe sucht den Anfang. Doppelt angegebene Teile werden einmal verarbeitet. Nummernlücken werden gemeldet. Bei MEGA-Archivteilen am besten den Ordnerlink verwenden oder alle Teile vorher gemeinsam herunterladen. Ein einzelner Dateilink kann fehlende Geschwisterdateien nicht bereitstellen.
-
-Bei verschlüsselten Archiven wird das vorhandene Passwort verdeckt abgefragt. Für nichtinteraktive Aufrufe kann `TRANSCRIBE_ARCHIVE_PASSWORD` gesetzt werden. Beschädigte Dateien, fehlende Archivteile, unbekannte Codecs und Dateien ohne Tonspur lassen sich nicht durch Umbenennen reparieren; das Tool meldet sie.
-
-Es gibt keine pauschale 500-MB-Grenze. Benötigt wird genügend freier Speicher für Download, entpackte Dateien und die Tonspur. Lange Aufnahmen werden in 30-Minuten-Abschnitten lokal transkribiert und anschließend zusammengefügt. Zeitstempel berücksichtigen die vorangegangenen Abschnitte. Archive dürfen standardmäßig bis zu 100 GB entpackte Daten und 20.000 Einträge enthalten; die Größengrenze lässt sich mit `--max-extract-gb` ändern. Verschachtelung ist auf acht Archivebenen begrenzt.
-
-## Ergebnis
-
-Standardmäßig entstehen neue Unterordner in `Desktop/Transcribe/transcripts/`. Ordner und Textdateien tragen den Videonamen sowie Datum und lokale Uhrzeit bis auf die Minute, beispielsweise `01-Why I Start With Mindset — 2026-12-27_16-06.txt`. Sekunden, Millisekunden und Zufallskennungen entfallen. Bei mehreren Videos erhält der Auftragsordner einen Zusatz wie `+ 2 weitere`. Gleichnamige Aufnahmen und mehrere Starts in derselben Minute bekommen einen Zähler `(2)`, ohne bestehende Ergebnisse zu überschreiben.
-
-Jede Aufnahme erhält eine eigene UTF-8-`.txt`-Datei. Bei mehreren Aufnahmen gibt es außerdem `_ALLE_TRANSKRIPTE.txt`. `_bericht.json` dokumentiert Erfolge, übersprungene Dateien und Fehler. Originaldateien bleiben erhalten. Temporäre Downloads und entpackte Arbeitsdateien werden nach dem Auftrag gelöscht. `--keep-work` behält sie zur Diagnose. Bereits vorhandene Ordner mit dem alten technischen Zeitstempelnamen lassen sich mit `transcribe --organize-history` umbenennen; Textinhalte und zusätzliche Notizen bleiben erhalten, die gespeicherten Dateipfade werden angepasst.
+| Model | Approximate download | Typical use |
+| --- | ---: | --- |
+| `tiny` | 78 MB | Quick checks |
+| `base` | 148 MB | Low resource use |
+| `small` | 488 MB | Faster everyday transcription |
+| `medium` | 1.5 GB | Higher accuracy with more compute |
+| `large-v3-turbo` | 1.6 GB | Default for course videos |
 
 ```sh
-transcribe "Datei.ts" --output "/Pfad/Meine Texte"
-transcribe "Datei.mkv" --timestamps --language de
-transcribe "Datei.mov" --model base        # kleineres, schnelleres Modell
-transcribe "Datei.ts" --model medium      # größeres Modell
-transcribe --setup --model base           # Modell einmalig laden
-transcribe --doctor
-transcribe --history                     # Verlauf im Terminal auflisten
-transcribe --help
+transcribe --setup --model small
+transcribe "lecture.ts" --model small --language en
 ```
 
-Standardmodell ist `large-v3-turbo`, mehrsprachig, ca. 1,6 GB. Der erstmalige Modelldownload benötigt Internet. Danach läuft die Erkennung lokal und offline; MEGA-/URL-Downloads benötigen weiterhin Internet. Es wird transkribiert, nicht automatisch ins Englische übersetzt. Die Qualität hängt von Tonqualität, Sprache und Modell ab.
+Model files are downloaded from the whisper.cpp model repository on Hugging Face and stored locally in `models/`. See the [Whisper model notes](https://github.com/openai/whisper#available-models-and-languages) for details.
 
-## Installation auf einem anderen Mac
+## Archives and links
 
-Voraussetzung ist [Homebrew](https://brew.sh). Lade das Repository über GitHub als ZIP herunter und entpacke es oder klone es mit `git clone`. Im heruntergeladenen Projektordner im Terminal:
+- FFmpeg detects media by content, including TS, MP4, MKV, MOV, WEBM and audio formats supported by the installed build.
+- ZIP, RAR, 7z, TAR, GZIP, BZIP2 and XZ archives can be extracted recursively.
+- Multipart files such as `.001`, `.part01.rar`, `.r00` and `.z01` must be together with their other parts.
+- MEGA file and folder links need the complete share key after `#`. Direct HTTP(S) downloads are also supported.
+- Password-protected archives prompt for the password. For noninteractive use, set `TRANSCRIBE_ARCHIVE_PASSWORD` in the environment.
 
-```sh
-./install.sh
+A link to a streaming website or login page is not a direct download. Missing archive parts and unsupported codecs cannot be recovered automatically.
+
+## Output
+
+Each recording gets a UTF-8 text file under `transcripts/`, with its video name and local date and time.
+
+```text
+transcripts/
+└── Why I Start With Mindset — 2026-12-27_16-06/
+    ├── Why I Start With Mindset — 2026-12-27_16-06.txt
+    └── _report.json
 ```
 
-Der Installer installiert Node.js, FFmpeg, 7-Zip und whisper.cpp über Homebrew, installiert die Node-Abhängigkeiten, richtet `transcribe` in `~/.local/bin` ein und lädt das lokale Standardmodell. Er ergänzt bei Bedarf den Suchpfad in `~/.zprofile`. Danach ein neues Terminal öffnen und `transcribe` eingeben. Den Projektordner an seinem Platz lassen, da der Befehl darauf verweist. Bei einer Neuinstallation wird ein vorhandener Befehl unter `~/.local/bin/transcribe` ersetzt.
+Multiple recordings also produce `_ALL_TRANSCRIPTS.txt`. Existing transcripts are preserved when names collide. Older German-named reports and combined files remain readable in the history menu.
 
-Standard ist `large-v3-turbo` für englische und mehrsprachige Kursvideos. Für kleinere Macs kann `transcribe --setup --model small` das kleinere Modell laden; auswählen lässt es sich mit `--model small` oder im Menü für die Sitzung. Der Modell- und Werkzeugdownload benötigt Internet. Danach läuft die Erkennung lokal ohne API-Gebühren. Strom und Speicher werden genutzt. Für MEGA- und HTTP-Links ist Internet nötig.
+Transcripts can be imported into Obsidian or used as source documents for a search index. Visual content such as slides is not extracted by speech recognition.
 
-Alternativ manuell mit `npm ci` und `npm link` installieren. Die Installation benötigt kein OpenAI-Konto.
+## Privacy and costs
 
-## Prüfen
+Local transcription has no API charges. Your recordings and transcripts stay on your machine during local processing. Model downloads and remote source links require network access. Hardware, electricity and storage are still used. Uploading transcripts to a separate cloud AI may incur that service's costs.
+
+## Development
 
 ```sh
+npm ci
 npm test
 transcribe --doctor
 ```
 
-Die Tests erstellen synthetische Medien-/Archivfixtures lokal. Archiv-Erkennung, echte FFmpeg-Konvertierung, Zusammenfügen von Teilen, geschützte Archive, HTTP-/MEGA-Streaming und Textformatierung werden geprüft. Eine echte Erkennung mit einem lokal erzeugten gesprochenen Testtext kann zusätzlich mit dem installierten Modell ausgeführt werden. Exit-Codes: `0` erfolgreich, `1` fehlgeschlagen, `2` teilweise fehlgeschlagen, `130` abgebrochen.
+Runtime dependencies are FFmpeg, 7-Zip and whisper.cpp. Tests use locally generated media and archives. The optional `npm run test:voice` smoke test requires macOS speech synthesis and the installed small model.
+
+### Project layout
+
+| Path | Purpose |
+| --- | --- |
+| `bin/` | CLI entry point and menus |
+| `src/` | Media detection, downloads, extraction and transcription |
+| `test/` | Automated tests and voice smoke test |
+| `install.sh` | macOS installer |
+| `models/` | Local model files, excluded from Git |
+| `transcripts/` | Local output, excluded from Git |

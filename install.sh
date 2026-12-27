@@ -7,13 +7,13 @@ if ! command -v brew >/dev/null 2>&1; then
   done
 fi
 if ! command -v brew >/dev/null 2>&1; then
-  echo "Homebrew fehlt. Installiere es von https://brew.sh und starte ./install.sh erneut." >&2
+  echo "Homebrew is missing. Install it from https://brew.sh and rerun ./install.sh." >&2
   exit 1
 fi
-echo "Installiere lokale Werkzeuge mit Homebrew …"
+echo "Installing local tools with Homebrew …"
 brew install node ffmpeg sevenzip whisper.cpp
 eval "$(brew shellenv)"
-node -e 'if (+process.versions.node.split(".")[0] < 22) process.exit(1)' || { echo "Node.js 22 oder neuer erforderlich." >&2; exit 1; }
+node -e 'if (+process.versions.node.split(".")[0] < 22) process.exit(1)' || { echo "Node.js 22 or newer is required." >&2; exit 1; }
 cd "$PROJECT_DIR"
 npm ci --no-audit --no-fund
 mkdir -p "$HOME/.local/bin"
@@ -30,6 +30,6 @@ PROFILE="$HOME/.zprofile"
 if ! grep -Fq '# Transcribe CLI' "$PROFILE" 2>/dev/null; then
   printf '\n# Transcribe CLI\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$PROFILE"
 fi
-echo "Lade das lokale Standardmodell (einmalig) …"
+echo "Downloading the local default model (once) …"
 node bin/transcribe.mjs --setup
-echo 'Fertig. Öffne ein neues Terminal und gib transcribe ein.'
+echo 'Done. Open a new terminal and run transcribe.'

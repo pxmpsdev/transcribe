@@ -1,7 +1,7 @@
 import { stripVTControlCharacters } from 'node:util';
 import { performance } from 'node:perf_hooks';
 
-export const languageNames = { auto: 'Automatisch', de: 'Deutsch', en: 'Englisch', tr: 'Türkisch', ar: 'Arabisch', fr: 'Französisch', es: 'Spanisch', it: 'Italienisch' };
+export const languageNames = { auto: 'Automatic', de: 'German', en: 'English', tr: 'Turkish', ar: 'Arabic', fr: 'French', es: 'Spanish', it: 'Italian' };
 
 export function duration(seconds) {
   const total = Math.max(0, Math.floor(Number(seconds) || 0));
@@ -16,7 +16,7 @@ export function short(value, length = 65) {
 }
 
 export function historyDate(date) {
-  return date.toLocaleString('de-AT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return date.toLocaleString('en-US', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 export function createUI({ stdout = process.stdout, stderr = process.stderr } = {}) {
@@ -50,22 +50,22 @@ export function createUI({ stdout = process.stdout, stderr = process.stderr } = 
   }
   function header(settings, count, ready) {
     section(`${accent('TRANSCRIBE')}  ${muted('VIDEO → TEXT')}`);
-    line(`${paint(ready ? '● Bereit' : '○ Einrichtung prüfen', ready ? '32' : '33')}  ${muted('Lokal auf deinem Mac · ohne API-Schlüssel')}`);
-    line(`${languageNames[settings.language] || settings.language}  ${muted('·')}  Modell ${settings.model}  ${muted('·')}  Zeitstempel ${settings.timestamps ? 'an' : 'aus'}`);
-    line(muted(`${count} gespeicherte${count === 1 ? 's Transkript' : ' Transkripte'}`));
+    line(`${paint(ready ? '● Ready' : '○ Check setup', ready ? '32' : '33')}  ${muted('Local on your Mac · no API key')}`);
+    line(`${languageNames[settings.language] || settings.language}  ${muted('·')}  Model ${settings.model}  ${muted('·')}  Timestamps ${settings.timestamps ? 'on' : 'off'}`);
+    line(muted(`${count} saved${count === 1 ? ' transcript' : ' transcripts'}`));
     line();
   }
   function event(value) {
     switch (value.type) {
-      case 'preparing': section('01  QUELLEN VORBEREITEN'); log('Dateien prüfen, Archive entpacken und Tonspuren finden …'); break;
+      case 'preparing': section('01  PREPARING SOURCES'); log('Checking files, extracting archives and finding audio tracks …'); break;
       case 'found':
-        section(`02  ${value.media.length} AUFNAHME${value.media.length === 1 ? '' : 'N'} GEFUNDEN`);
+        section(`02  ${value.media.length} RECORDING${value.media.length === 1 ? '' : 'S'} FOUND`);
         value.media.forEach((media, index) => line(`${muted(String(index + 1).padStart(2, '0'))}  ${short(media.title, width() - 16)}  ${muted(duration(media.duration))}`));
         break;
-      case 'file-start': section(`03  TRANSKRIPTION  ${value.index}/${value.total}`); line(strong(short(value.title, width()))); break;
-      case 'audio-start': spinner('Tonspur vorbereiten'); break;
-      case 'recognition-start': spinner(`Sprache erkennen · Abschnitt ${value.index}/${value.total}`); break;
-      case 'file-completed': line(`${paint('✓', '32')} ${value.words.toLocaleString('de-DE')} Wörter · ${duration(value.duration)} Aufnahme`); break;
+      case 'file-start': section(`03  TRANSCRIPTION  ${value.index}/${value.total}`); line(strong(short(value.title, width()))); break;
+      case 'audio-start': spinner('Preparing audio'); break;
+      case 'recognition-start': spinner(`Recognizing speech · part ${value.index}/${value.total}`); break;
+      case 'file-completed': line(`${paint('✓', '32')} ${value.words.toLocaleString('en-US')} words · ${duration(value.duration)} recording`); break;
       case 'file-error': line(`${paint('✗', '31')} ${short(value.error, width() - 3)}`); break;
     }
   }
@@ -78,18 +78,18 @@ export function createUI({ stdout = process.stdout, stderr = process.stderr } = 
   }
   function summary(result, elapsed) {
     const successes = result.results.filter((entry) => entry.status === 'completed');
-    section(successes.length ? `${paint('✓ FERTIG', '32')}  ${successes.length} Transkript${successes.length === 1 ? '' : 'e'}` : paint('KEIN TRANSKRIPT ERSTELLT', '31'));
-    line(muted(`Bearbeitungszeit ${duration(elapsed)} · ${successes.length ? 'Textdateien lokal gespeichert' : 'Details im Auftragsbericht'}`));
+    section(successes.length ? `${paint('✓ COMPLETE', '32')}  ${successes.length} transcript${successes.length === 1 ? '' : 's'}` : paint('NO TRANSCRIPT CREATED', '31'));
+    line(muted(`Elapsed ${duration(elapsed)} · ${successes.length ? 'Text files saved locally' : 'See the job report for details'}`));
     for (const entry of successes) line(`${muted('•')} ${short(entry.output.split('/').pop(), width() - 3)}`);
     line();
-    line(strong('Ausgabeordner'));
+    line(strong('Output folder'));
     stdout.write(`  ${accent(result.output)}\n`);
-    if (successes.length > 1) line(muted('Zusätzlich: _ALLE_TRANSKRIPTE.txt'));
+    if (successes.length > 1) line(muted('Also saved: _ALL_TRANSCRIPTS.txt'));
     if (result.errors.length) {
       line();
-      line(paint(`${result.errors.length} Hinweis${result.errors.length === 1 ? '' : 'e'}`, '33'));
+      line(paint(`${result.errors.length} notice${result.errors.length === 1 ? '' : 's'}`, '33'));
       result.errors.forEach((error) => line(short(`${error.source}: ${error.error}`, width())));
-      line(muted('Details stehen in _bericht.json.'));
+      line(muted('See _report.json for details.'));
     }
     line();
   }

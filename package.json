@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Lokale Video- und Archiv-Transkription für das Terminal",
+  "description": "Local video and archive transcription for the terminal",
   "engines": { "node": ">=22" },
   "bin": { "transcribe": "bin/transcribe.mjs" },
   "scripts": {

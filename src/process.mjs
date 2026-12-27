@@ -5,7 +5,7 @@ import { delimiter, join } from 'node:path';
 
 export class CommandError extends Error {
   constructor(command, code, stderr) {
-    super(`${command}: ${stderr.trim() || `Exit-Code ${code}`}`);
+    super(`${command}: ${stderr.trim() || `Exit code ${code}`}`);
     this.code = code;
     this.stderr = stderr;
   }
@@ -42,7 +42,7 @@ export function run(command, args, { signal, onStdout, onStderr, timeout = 0, ma
     child.once('close', (code) => {
       clearTimeout(timer);
       if (signal?.aborted) { reject(signal.reason || new Error('Abgebrochen.')); return; }
-      if (excessive) { reject(new Error('Die Dateiliste ist zu groß. Bitte einen kleineren Unterordner wählen.')); return; }
+      if (excessive) { reject(new Error('The file list is too large. Choose a smaller subfolder.')); return; }
       if (code !== 0) { reject(new CommandError(command, code, stderr || stdout)); return; }
       resolve({ stdout, stderr });
     });

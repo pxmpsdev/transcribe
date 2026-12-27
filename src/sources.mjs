@@ -11,7 +11,7 @@ export function isMegaUrl(value) {
 
 export async function downloadMega(url, directory, { signal, onProgress = () => {}, log = () => {}, megaFactory = MegaFile.fromURL } = {}) {
   const parsed = new URL(url);
-  if (!parsed.hash || parsed.hash === '#') throw new Error('Der MEGA-Link braucht den vollständigen Freigabeschlüssel hinter dem #.');
+  if (!parsed.hash || parsed.hash === '#') throw new Error('The MEGA link requires the full share key after #.');
   parsed.hostname = 'mega.nz';
   const root = megaFactory(parsed.toString());
   const selected = await root.loadAttributes();
@@ -21,17 +21,17 @@ export async function downloadMega(url, directory, { signal, onProgress = () => 
   function collect(file, parents = []) {
     if (file.directory) for (const child of file.children || []) collect(child, [...parents, safeName(file.name || 'MEGA')]);
     else {
-      const relative = [...parents, safeName(file.name || 'MEGA-Datei.bin')].join('/');
-      if (paths.has(relative.toLowerCase())) throw new Error('Der MEGA-Ordner enthält nach der Namensbereinigung doppelte Dateinamen.');
+      const relative = [...parents, safeName(file.name || 'MEGA-file.bin')].join('/');
+      if (paths.has(relative.toLowerCase())) throw new Error('The MEGA folder contains duplicate filenames after sanitization.');
       paths.add(relative.toLowerCase());
-      files.push({ file, parents, name: safeName(file.name || 'MEGA-Datei.bin') });
+      files.push({ file, parents, name: safeName(file.name || 'MEGA-file.bin') });
     }
   }
   collect(selected);
-  if (!files.length) throw new Error('Der MEGA-Link enthält keine herunterladbaren Dateien.');
+  if (!files.length) throw new Error('The MEGA link contains no downloadable files.');
   await mkdir(directory, { recursive: true });
   await assertFreeSpace(directory, files.reduce((total, { file }) => total + (file.size || 0), 0));
-  log(`MEGA: ${files.length} Datei${files.length === 1 ? '' : 'en'} herunterladen.`);
+  log(`MEGA: ${files.length} file${files.length === 1 ? '' : 's'} to download.`);
   const pathsOut = [];
   for (const { file, parents, name } of files) {
     signal?.throwIfAborted();
@@ -44,10 +44,10 @@ export async function downloadMega(url, directory, { signal, onProgress = () => 
     download.on('data', (chunk) => { loaded += chunk.length; onProgress({ name, loaded, total: file.size || 0 }); });
     try {
       await pipeline(download, createWriteStream(partial, { flags: 'wx' }), { signal });
-      if (file.size && loaded !== file.size) throw new Error(`Die MEGA-Datei ${name} wurde nicht vollständig geladen.`);
+      if (file.size && loaded !== file.size) throw new Error(`MEGA file ${name} was not fully downloaded.`);
       await rename(partial, path);
       pathsOut.push(path);
-    } catch (error) { await rm(partial, { force: true }); throw new Error(`MEGA-Download fehlgeschlagen: ${error.message}`, { cause: error }); }
+    } catch (error) { await rm(partial, { force: true }); throw new Error(`MEGA download failed: ${error.message}`, { cause: error }); }
   }
   return pathsOut;
 }

@@ -8,7 +8,7 @@ import { run } from './process.mjs';
 export const models = { tiny: 78, base: 148, small: 488, medium: 1535, 'large-v3-turbo': 1625 };
 
 export function modelPath(model = 'small') {
-  if (!Object.hasOwn(models, model)) throw new Error(`Unbekanntes Modell ${model}. Möglich: ${Object.keys(models).join(', ')}`);
+  if (!Object.hasOwn(models, model)) throw new Error(`Unknown model ${model}. Available: ${Object.keys(models).join(', ')}`);
   return join(projectRoot, 'models', `ggml-${model}.bin`);
 }
 
@@ -19,9 +19,9 @@ export async function hasModel(model) {
 export async function ensureModel(model, options = {}) {
   const destination = modelPath(model);
   if (await hasModel(model)) return destination;
-  options.log?.(`Whisper-Modell ${model} laden (ca. ${models[model]} MB, einmalig).`);
+  options.log?.(`Downloading Whisper model ${model} (about ${models[model]} MB, once).`);
   await downloadHttp(`https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-${model}.bin`, join(projectRoot, 'models'), { ...options, fixedName: `ggml-${model}.bin` });
-  if (!await hasModel(model)) throw new Error('Der Modelldownload ist unvollständig. Bitte transcribe --setup erneut ausführen.');
+  if (!await hasModel(model)) throw new Error('Model download incomplete. Run transcribe --setup again.');
   return destination;
 }
 
@@ -31,7 +31,7 @@ export function timestamp(milliseconds) {
 }
 
 export function textFromWhisper(json, offsetMs = 0, timestamps = false) {
-  if (!Array.isArray(json.transcription)) throw new Error('Whisper hat kein gültiges Transkript erzeugt.');
+  if (!Array.isArray(json.transcription)) throw new Error('Whisper did not produce a valid transcript.');
   return json.transcription.map((segment) => {
     const text = segment.text?.trim() || '';
     if (!text || /^\[(BLANK_AUDIO|SILENCE|MUSIC)\]$/i.test(text)) return '';
@@ -44,23 +44,23 @@ export function textFromWhisper(json, offsetMs = 0, timestamps = false) {
 export async function transcribeMedia(media, work, options) {
   await mkdir(work, { recursive: true });
   if (options.onEvent) options.onEvent({ type: 'audio-start', name: media.name });
-  else options.log?.(`Tonspur vorbereiten: ${media.name}`);
+  else options.log?.(`Preparing audio: ${media.name}`);
   await run(options.tools.ffmpeg, ['-nostdin', '-hide_banner', '-loglevel', 'error', '-protocol_whitelist', 'file,pipe,concat', '-i', media.path, '-map', `0:${media.audioIndex}`, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-f', 'segment', '-segment_time', '1800', '-reset_timestamps', '1', '-segment_format', 'wav', join(work, 'audio-%05d.wav')], { signal: options.signal });
   const chunks = (await readdir(work)).filter((file) => /^audio-\d+\.wav$/.test(file)).sort();
-  if (!chunks.length) throw new Error('FFmpeg konnte keine Tonspur auslesen.');
+  if (!chunks.length) throw new Error('FFmpeg could not read the audio track.');
   const texts = [];
   let offset = 0;
   for (const [index, chunk] of chunks.entries()) {
     options.signal?.throwIfAborted();
     if (options.onEvent) options.onEvent({ type: 'recognition-start', name: media.name, index: index + 1, total: chunks.length });
-    else options.log?.(`Transkribieren: ${media.name} · Teil ${index + 1}/${chunks.length}`);
+    else options.log?.(`Transcribing: ${media.name} · Part ${index + 1}/${chunks.length}`);
     const input = join(work, chunk), output = join(work, `result-${index}`);
     const args = ['-m', options.modelFile, '-f', input, '-l', options.language || 'auto', '-otxt', '-oj', '-of', output, '-np', '-sns', '-t', String(Math.min(8, Math.max(1, availableParallelism() - 1)))];
     if (options.cpu) args.push('-ng');
     try { await run(options.tools.whisper, args, { signal: options.signal }); }
     catch (error) {
       if (options.signal?.aborted || options.cpu || !/metal|gpu|device|ggml.*backend/i.test(error.message)) throw error;
-      options.log?.('GPU nicht verfügbar; lokale Erkennung läuft auf der CPU weiter.');
+      options.log?.('GPU unavailable; continuing locally on CPU.');
       await run(options.tools.whisper, [...args, '-ng'], { signal: options.signal });
     }
     const json = JSON.parse(await readFile(`${output}.json`, 'utf8'));
@@ -70,6 +70,6 @@ export async function transcribeMedia(media, work, options) {
     offset += (details?.duration || 1800) * 1000;
   }
   const text = texts.join('\n\n').trim();
-  if (!text) throw new Error('Keine verständliche Sprache erkannt.');
+  if (!text) throw new Error('No intelligible speech detected.');
   return { text, duration: offset / 1000 };
 }
