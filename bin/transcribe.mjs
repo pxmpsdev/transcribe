@@ -110,7 +110,11 @@ async function browseHistory(root, interactive = true) {
     if (selected.files.length === 1) { openPath(selected.files[0].path); return; }
     const file = await ask({ type: 'select', message: 'Which transcript?', choices: [
       ...(selected.combined ? [{ title: 'All recordings combined', value: selected.combined }] : []),
-      ...selected.files.map((entry) => ({ title: short(entry.title, ui.width() - 3), description: `${duration(entry.duration)} recording`, value: entry.path })),
+      ...selected.files.map((entry) => ({
+        title: short(entry.title, ui.width() - 3),
+        description: entry.folder === '.' ? `${duration(entry.duration)} recording` : short(entry.folder, ui.width() - 3),
+        value: entry.path,
+      })),
       { title: '← Back', value: null },
     ] });
     if (file) openPath(file);

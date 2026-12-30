@@ -1,7 +1,7 @@
 import { createWriteStream } from 'node:fs';
 import { mkdir, rm, rename, stat } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { File as MegaFile } from 'megajs';
 import { assertFreeSpace, downloadHttp, localPath, safeName } from './files.mjs';
 
@@ -13,7 +13,9 @@ export async function downloadMega(url, directory, { signal, onProgress = () => 
   const parsed = new URL(url);
   if (!parsed.hash || parsed.hash === '#') throw new Error('The MEGA link requires the full share key after #.');
   parsed.hostname = 'mega.nz';
-  const root = megaFactory(parsed.toString());
+  const subfolder = parsed.pathname.startsWith('/folder/') && parsed.hash.match(/^#([\w-]+)\/folder\/([\w-]+)$/);
+  if (subfolder) parsed.hash = subfolder[1];
+  const root = megaFactory(parsed.toString(), subfolder ? { loadedFile: subfolder[2] } : undefined);
   log('MEGA · Reading the shared file list …');
   const selected = await root.loadAttributes();
   signal?.throwIfAborted();
@@ -59,11 +61,17 @@ export async function downloadMega(url, directory, { signal, onProgress = () => 
 
 export async function prepareSources(sources, workspace, options = {}) {
   const paths = [], errors = [];
+  const labels = new Map();
   const downloads = join(workspace, 'downloads');
   for (const [index, source] of sources.entries()) {
     options.signal?.throwIfAborted();
     try {
-      if (isMegaUrl(source)) paths.push(...await downloadMega(source, join(downloads, `mega-${index + 1}`), options));
+      if (isMegaUrl(source)) {
+        const destination = join(downloads, `mega-${index + 1}`);
+        const downloaded = await downloadMega(source, destination, options);
+        for (const path of downloaded) labels.set(path, relative(destination, path));
+        paths.push(...downloaded);
+      }
       else if (/^https?:\/\//i.test(source)) paths.push(await downloadHttp(source, downloads, { ...options, fallbackName: `Download-${index + 1}.bin` }));
       else { const path = localPath(source); await stat(path); paths.push(path); }
     } catch (error) {
@@ -71,5 +79,5 @@ export async function prepareSources(sources, workspace, options = {}) {
       errors.push({ source: /^https?:/.test(source) ? `${new URL(source).origin}${new URL(source).pathname}` : source, error: error.message });
     }
   }
-  return { paths, errors };
+  return { paths, labels, errors };
 }

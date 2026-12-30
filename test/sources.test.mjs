@@ -6,7 +6,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { downloadHttp } from '../src/files.mjs';
-import { downloadMega, isMegaUrl } from '../src/sources.mjs';
+import { downloadMega, isMegaUrl, prepareSources } from '../src/sources.mjs';
 
 test('HTTP downloads stream exact bytes and retain encoded archive filenames', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'transcribe-http-'));
@@ -22,6 +22,24 @@ test('HTTP downloads stream exact bytes and retain encoded archive filenames', a
     assert.deepEqual(await readFile(path), content);
     await assert.rejects(downloadHttp(`http://127.0.0.1:${server.address().port}/download?id=1`, directory), /Duplicate/);
   } finally { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); await rm(directory, { recursive: true, force: true }); }
+});
+
+test('MEGA subfolder links select the requested branch and preserve its source paths', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'transcribe-mega-branch-'));
+  try {
+    const file = { name: 'Lesson.mp4', size: 3, download: () => Readable.from([Buffer.from('abc')]) };
+    const selected = { directory: true, name: 'Module 2', children: [{ directory: true, name: 'Week 1', children: [file] }] };
+    const prepared = await prepareSources(['https://mega.nz/folder/share#given-key/folder/branch'], directory, {
+      megaFactory(url, options) {
+        assert.equal(url, 'https://mega.nz/folder/share#given-key');
+        assert.deepEqual(options, { loadedFile: 'branch' });
+        return { loadAttributes: async () => selected };
+      },
+    });
+    assert.deepEqual(prepared.errors, []);
+    assert.equal(prepared.paths.length, 1);
+    assert.equal(prepared.labels.get(prepared.paths[0]), 'Module 2/Week 1/Lesson.mp4');
+  } finally { await rm(directory, { recursive: true, force: true }); }
 });
 
 test('MEGA progress counts every file, including documents and archive volumes', async () => {

@@ -1,9 +1,9 @@
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { discoverMedia } from './archives.mjs';
 import { prepareSources } from './sources.mjs';
-import { projectRoot } from './files.mjs';
+import { projectRoot, safeName } from './files.mjs';
 import { combinedName, reportName, datedFilename, reserveRunDirectory, runTitle, videoTitle } from './history.mjs';
 import { ensureModel, transcribeMedia } from './whisper.mjs';
 
@@ -17,7 +17,7 @@ export async function transcribe(sources, options) {
   try {
     emit({ type: 'preparing' }, 'Preparing sources …');
     const prepared = await prepareSources(sources, work, options);
-    const found = await discoverMedia(prepared.paths, work, options);
+    const found = await discoverMedia(prepared.paths, work, { ...options, sourceLabels: prepared.labels });
     const errors = [...prepared.errors, ...found.errors];
     emit({ type: 'found', count: found.media.length, skipped: found.skipped.length }, `${found.media.length} videos with audio found · ${found.skipped.length} files skipped.`);
     if (!found.media.length) {
@@ -31,14 +31,22 @@ export async function transcribe(sources, options) {
     for (const [index, media] of found.media.entries()) {
       options.signal?.throwIfAborted();
       const stem = videoTitle(media.name);
-      const count = (names.get(stem.toLowerCase()) || 0) + 1;
-      names.set(stem.toLowerCase(), count);
-      const path = join(output, datedFilename(media.name, started, count));
-      emit({ type: 'file-start', title: stem, index: index + 1, total: found.media.length }, `Recording ${index + 1}/${found.media.length}: ${media.name}`);
+      const folders = media.name.split('/').slice(0, -1).map(safeName);
+      // Keep the report and combined text at the run root, even if an input folder has that name.
+      if ([reportName, combinedName].some((name) => name.toLowerCase() === folders[0]?.toLowerCase())) {
+        folders[0] = `Folder - ${folders[0]}`;
+      }
+      const folder = join(output, ...folders);
+      const nameKey = join(folder, stem).normalize('NFC').toLowerCase();
+      const count = (names.get(nameKey) || 0) + 1;
+      names.set(nameKey, count);
+      const path = join(folder, datedFilename(media.name, started, count));
+      emit({ type: 'file-start', title: stem, folder: relative(output, folder), index: index + 1, total: found.media.length }, `Recording ${index + 1}/${found.media.length}: ${media.name}`);
       try {
         const transcript = await transcribeMedia(media, join(work, `audio-${index}`), { ...options, modelFile });
+        await mkdir(folder, { recursive: true });
         await writeFile(path, `\uFEFF${transcript.text}\n`, { encoding: 'utf8', flag: 'wx' });
-        results.push({ source: media.name, output: path, duration: transcript.duration, status: 'completed' });
+        results.push({ source: media.name, output: path, outputRelative: relative(output, path), duration: transcript.duration, status: 'completed' });
         combined.push(`${media.name}\n${'='.repeat(Math.min(70, media.name.length))}\n\n${transcript.text}`);
         emit({ type: 'file-completed', output: path, duration: transcript.duration, words: transcript.text.trim().split(/\s+/).length }, `Saved: ${path}`);
       } catch (error) {

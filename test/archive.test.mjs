@@ -121,6 +121,7 @@ test('paste parsing, Unicode names and timestamp offsets are preserved', async (
   assert.deepEqual(await parseInteractiveSources(join(root, 'with spaces.ts')), [join(root, 'with spaces.ts')]);
   assert.ok(Buffer.byteLength(safeName('漢'.repeat(200) + '.7z.001')) <= 200);
   assert.match(safeName('漢'.repeat(200) + '.7z.001'), /\.7z\.001$/);
+  assert.equal(safeName(' .. '), 'File');
   const json = { transcription: [{ offsets: { from: 6500 }, text: ' Hallo zusammen. ' }, { offsets: { from: 8000 }, text: '[BLANK_AUDIO]' }] };
   assert.equal(textFromWhisper(json, 1800000, true), '[00:30:06] Hallo zusammen.');
   assert.equal(textFromWhisper(json), 'Hallo zusammen.');

@@ -1,3 +1,4 @@
+import { basename, dirname } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { performance } from 'node:perf_hooks';
 
@@ -75,6 +76,7 @@ export function createUI({ stdout = process.stdout, stderr = process.stderr } = 
         const label = `Video ${value.index}/${value.total}`;
         line();
         line(`${accent(label)}  ${strong(short(value.title, width() - label.length - 2))}`);
+        if (value.folder) log(value.folder);
         break;
       }
       case 'audio-start': spinner('Preparing audio'); break;
@@ -98,7 +100,11 @@ export function createUI({ stdout = process.stdout, stderr = process.stderr } = 
     const successes = result.results.filter((entry) => entry.status === 'completed');
     section(successes.length ? `${paint('✓ COMPLETE', '32')}  ${successes.length} transcript${successes.length === 1 ? '' : 's'}` : paint('NO TRANSCRIPT CREATED', '31'));
     line(muted(`Elapsed ${duration(elapsed)} · ${successes.length ? 'Text files saved locally' : 'See the job report for details'}`));
-    for (const entry of successes.slice(0, 5)) line(`${muted('•')} ${short(entry.output.split('/').pop(), width() - 3)}`);
+    for (const entry of successes.slice(0, 5)) {
+      line(`${muted('•')} ${short(basename(entry.output), width() - 3)}`);
+      const folder = dirname(entry.outputRelative ?? basename(entry.output));
+      if (folder !== '.') line(`  ${muted(short(folder, width() - 2))}`);
+    }
     if (successes.length > 5) line(muted(`+ ${successes.length - 5} more in the output folder`));
     line();
     line(strong('Output folder'));

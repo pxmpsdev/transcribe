@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 export const projectRoot = fileURLToPath(new URL('../', import.meta.url));
 
 export function safeName(name) {
-  const clean = name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/^\.+/, '').trim() || 'File';
+  const clean = name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim().replace(/^\.+/, '').trim() || 'File';
   if (Buffer.byteLength(clean) <= 200) return clean;
   const suffix = clean.match(/(\.part\d+\.rar|\.(?:zip|7z|rar)\.\d{3,}|\.\d{3,}|\.[rz]\d+|\.[^.]{1,12})$/i)?.[1] || '';
   const prefix = Array.from(suffix ? clean.slice(0, -suffix.length) : clean);

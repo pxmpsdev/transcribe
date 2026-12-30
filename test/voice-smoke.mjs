@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { run, tools } from '../src/process.mjs';
 import { projectRoot } from '../src/files.mjs';
+import { readHistory } from '../src/history.mjs';
 
 const directory = await mkdtemp(join(tmpdir(), 'transcribe-voice-'));
 const runtime = await tools();
@@ -18,7 +19,8 @@ try {
   const bytes = await readFile(video), middle = Math.floor(bytes.length / 2);
   await writeFile(join(parts, 'recording.ts.001'), bytes.subarray(0, middle));
   await writeFile(join(parts, 'recording.ts.002'), bytes.subarray(middle));
-  const output = join(directory, 'output');
+  const historyRoot = join(directory, 'output');
+  const output = join(historyRoot, 'My course');
   const result = await run(process.execPath, [join(projectRoot, 'bin/transcribe.mjs'), video, archive, join(parts, 'recording.ts.002'), '--model', 'small', '-l', 'en', '--timestamps', '--cpu', '-o', output]);
   console.log(result.stdout);
   const runDirectory = join(output, (await readdir(output))[0]);
@@ -26,6 +28,9 @@ try {
   assert.equal(report.results.length, 3);
   assert.deepEqual(report.errors, []);
   assert.equal(report.title, 'recording + 2 more');
+  assert.deepEqual(report.results.map(({ outputRelative }) => dirname(outputRelative)), ['.', 'course.zip', '.']);
+  const [history] = await readHistory(historyRoot);
+  assert.deepEqual(history.files.map(({ path }) => relative(runDirectory, path)), report.results.map(({ outputRelative }) => outputRelative));
   assert.match(runDirectory.split('/').pop(), /^recording \+ 2 more — \d{4}-\d{2}-\d{2}_\d{2}-\d{2}$/);
   for (const entry of report.results) {
     const text = await readFile(entry.output, 'utf8');

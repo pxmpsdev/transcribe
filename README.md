@@ -87,7 +87,7 @@ Model files are downloaded from the whisper.cpp model repository on Hugging Face
 - FFmpeg detects videos by content, including TS, MP4, MKV, MOV and WEBM. Transcription requires a video stream and an audio track. PDFs, text files, images and audio-only files are skipped.
 - ZIP, RAR, 7z, TAR, GZIP, BZIP2 and XZ archives can be extracted recursively.
 - Multipart files such as `.001`, `.part01.rar`, `.r00` and `.z01` must be together with their other parts.
-- MEGA file and folder links need the complete share key after `#`. Direct HTTP(S) downloads are also supported.
+- MEGA file, folder and selected subfolder links need the complete share key after `#`. A selected subfolder link processes that branch of the share. Direct HTTP(S) downloads are also supported.
 - MEGA folders show the current file, its position in the batch and its download percentage, for example `MEGA 43/88  Lesson 12.ts  64%`. PDFs and other extras are included in the download count. Downloads are temporary unless you use `--keep-work`.
 - Password-protected archives prompt for the password. For noninteractive use, set `TRANSCRIBE_ARCHIVE_PASSWORD` in the environment.
 
@@ -95,7 +95,7 @@ A link to a streaming website or login page is not a direct download. Missing ar
 
 ## Output
 
-Each recording gets a UTF-8 text file under `transcripts/`, with its video name and local date and time.
+Each recording gets a UTF-8 text file under `transcripts/`, with its video name and local date and time. When the source includes folders, Transcribe recreates the folders that contain videos inside the run directory.
 
 ```text
 transcripts/
@@ -104,7 +104,7 @@ transcripts/
     └── _report.json
 ```
 
-Multiple recordings also produce `_ALL_TRANSCRIPTS.txt`. Existing transcripts are preserved when names collide. Older German-named reports and combined files remain readable in the history menu.
+Multiple recordings also produce `_ALL_TRANSCRIPTS.txt` at the run root alongside the report. Existing transcripts are preserved when names collide. The history menu can find runs inside course folders and read older reports.
 
 Transcripts can be imported into Obsidian or used as source documents for a search index. Visual content such as slides is not extracted by speech recognition.
 

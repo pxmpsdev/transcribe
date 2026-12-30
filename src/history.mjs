@@ -1,7 +1,7 @@
-import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { safeName } from './files.mjs';
+import { safeName, within } from './files.mjs';
 
 const legacyName = /^(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})-(\d{3})_[a-f0-9]{6}$/;
 export const reportName = '_report.json';
@@ -56,26 +56,45 @@ function startedDate(report, folder) {
 }
 
 export async function readHistory(root) {
-  let directories;
-  try { directories = await readdir(root, { withFileTypes: true }); }
-  catch (error) { if (error.code === 'ENOENT') return []; throw error; }
   const history = [];
-  for (const entry of directories) {
-    if (!entry.isDirectory()) continue;
-    const directory = join(root, entry.name);
+  async function visit(directory) {
+    let entries;
+    try { entries = await readdir(directory, { withFileTypes: true }); }
+    catch (error) { if (error.code === 'ENOENT') return; throw error; }
+    const reportFile = [reportName, '_bericht.json'].find((name) =>
+      entries.some((entry) => entry.name === name && entry.isFile()),
+    );
+    if (!reportFile) {
+      for (const entry of entries) if (entry.isDirectory()) await visit(join(directory, entry.name));
+      return;
+    }
     try {
-      const report = JSON.parse(await readFile(join(directory, await existingReport(directory)), 'utf8'));
-      if (!Array.isArray(report.results)) continue;
-      const existing = new Set(await readdir(directory));
-      const files = report.results.filter((result) => result.status === 'completed' && typeof result.output === 'string' && existing.has(basename(result.output))).map((result) => ({
-        title: videoTitle(result.source || basename(result.output)), path: join(directory, basename(result.output)), duration: Number(result.duration) || 0,
-      }));
-      const started = startedDate(report, entry.name);
-      if (!Number.isFinite(started.getTime())) continue;
+      const report = JSON.parse(await readFile(join(directory, reportFile), 'utf8'));
+      if (!Array.isArray(report.results)) return;
+      const folder = basename(directory);
+      const started = startedDate(report, folder);
+      if (!Number.isFinite(started.getTime())) return;
+      const realDirectory = await realpath(directory);
+      const files = [];
+      for (const result of report.results) {
+        if (result.status !== 'completed' || typeof result.output !== 'string') continue;
+        const outputRelative = result.outputRelative ?? basename(result.output);
+        if (typeof outputRelative !== 'string') continue;
+        const path = resolve(directory, outputRelative);
+        if (!within(resolve(directory), path)) continue;
+        try {
+          if (!within(realDirectory, await realpath(path)) || !(await stat(path)).isFile()) continue;
+        } catch { continue; }
+        files.push({ title: videoTitle(result.source || basename(path)), path, folder: dirname(outputRelative), duration: Number(result.duration) || 0 });
+      }
       const sources = report.results.filter((result) => result.status === 'completed' && result.output).map((result) => result.source || basename(result.output));
-      history.push({ directory, folder: entry.name, title: report.title ? safeName(report.title) : runTitle(sources), started, files, duration: files.reduce((total, file) => total + file.duration, 0), combined: [combinedName, '_ALLE_TRANSKRIPTE.txt'].filter((name) => existing.has(name)).map((name) => join(directory, name))[0] || null, legacy: legacyName.test(entry.name) });
+      const combined = [combinedName, '_ALLE_TRANSKRIPTE.txt'].find((name) =>
+        entries.some((entry) => entry.name === name && entry.isFile()),
+      );
+      history.push({ directory, folder, title: report.title ? safeName(report.title) : runTitle(sources), started, files, duration: files.reduce((total, file) => total + file.duration, 0), combined: combined ? join(directory, combined) : null, legacy: legacyName.test(folder) });
     } catch { /* Leave unrelated folders and incomplete reports untouched. */ }
   }
+  await visit(root);
   return history.sort((a, b) => b.started - a.started);
 }
 
@@ -102,7 +121,7 @@ export async function organizeHistory(root) {
         occupied.add(name.toLowerCase());
         return { result, old: basename(result.output), name };
       });
-      target = await reserveRunDirectory(root, item.title, item.started);
+      target = await reserveRunDirectory(dirname(item.directory), item.title, item.started);
       await rename(item.directory, target);
       moved = true;
       for (const plan of plans) {

@@ -161,6 +161,6 @@ export async function discoverMedia(paths, workspace, options) {
     try { await visit(path, label, depth); }
     catch (error) { if (options.signal?.aborted) throw error; errors.push({ source: label, error: error.message }); }
   }
-  for (const path of paths) await guardedVisit(path, basename(path), 0);
+  for (const path of paths) await guardedVisit(path, options.sourceLabels?.get(path) || basename(path), 0);
   return { media, errors, skipped };
 }
