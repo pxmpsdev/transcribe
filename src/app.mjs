@@ -9,7 +9,6 @@ import { ensureModel, transcribeMedia } from './whisper.mjs';
 
 export async function transcribe(sources, options) {
   if (!options.tools.ffmpeg || !options.tools.ffprobe || !options.tools.whisper) throw new Error('Missing runtime. Install with: brew install ffmpeg sevenzip whisper.cpp');
-  const modelFile = await ensureModel(options.model || 'small', options);
   const work = await mkdtemp(join(tmpdir(), 'transcribe-'));
   const started = new Date();
   let output;
@@ -20,10 +19,11 @@ export async function transcribe(sources, options) {
     const prepared = await prepareSources(sources, work, options);
     const found = await discoverMedia(prepared.paths, work, options);
     const errors = [...prepared.errors, ...found.errors];
-    emit({ type: 'found', media: found.media.map((media) => ({ title: videoTitle(media.name), duration: media.duration })) }, `${found.media.length} recording${found.media.length === 1 ? '' : 's'} with an audio track found.`);
+    emit({ type: 'found', count: found.media.length, skipped: found.skipped.length }, `${found.media.length} videos with audio found · ${found.skipped.length} files skipped.`);
     if (!found.media.length) {
-      throw new Error(errors.length ? errors.map((error) => `${error.source}: ${error.error}`).join('\n') : 'No readable video or audio with an audio track found. Provide all archive parts.');
+      throw new Error(errors.length ? errors.map((error) => `${error.source}: ${error.error}`).join('\n') : 'No videos with an audio track were found.');
     }
+    const modelFile = await ensureModel(options.model || 'small', options);
     const title = runTitle(found.media.map((media) => media.name));
     output = await reserveRunDirectory(resolve(options.output || join(projectRoot, 'transcripts')), title, started);
     const names = new Map();

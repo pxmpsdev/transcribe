@@ -24,15 +24,23 @@ test('HTTP downloads stream exact bytes and retain encoded archive filenames', a
   } finally { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); await rm(directory, { recursive: true, force: true }); }
 });
 
-test('MEGA folders download every archive volume using the SDK stream interface', async () => {
+test('MEGA progress counts every file, including documents and archive volumes', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'transcribe-mega-'));
   const child = (name, text) => ({ name, size: Buffer.byteLength(text), download() { return Readable.from([Buffer.from(text)]); } });
-  const folder = { directory: true, name: 'Kurs', children: [child('Kurs.001', 'abc'), child('Kurs.002', 'def')], async loadAttributes() { return this; } };
+  const documents = { directory: true, name: 'Documents', children: [child('Notes.txt', 'notes'), child('Handout.pdf', '%PDF-1.4')] };
+  const folder = { directory: true, name: 'Course', children: [child('Course.001', 'abc'), documents, child('Course.002', 'def')], async loadAttributes() { return this; } };
+  const progress = [];
   try {
-    const paths = await downloadMega('https://mega.nz/folder/test#provided-key', directory, { megaFactory: () => folder });
-    assert.equal(paths.length, 2);
+    const paths = await downloadMega('https://mega.nz/folder/test#provided-key', directory, { megaFactory: () => folder, onProgress: (event) => progress.push(event) });
+    assert.equal(paths.length, 4);
     assert.equal(await readFile(paths[0], 'utf8'), 'abc');
-    assert.equal(await readFile(paths[1], 'utf8'), 'def');
+    assert.equal(await readFile(paths[1], 'utf8'), 'notes');
+    assert.equal(await readFile(paths[2], 'utf8'), '%PDF-1.4');
+    assert.equal(await readFile(paths[3], 'utf8'), 'def');
+    assert.deepEqual(progress.filter(({ started }) => started).map(({ fileIndex, fileCount, name }) => [fileIndex, fileCount, name]), [
+      [1, 4, 'Course.001'], [2, 4, 'Notes.txt'], [3, 4, 'Handout.pdf'], [4, 4, 'Course.002'],
+    ]);
+    assert.deepEqual(progress.at(-1), { fileIndex: 4, fileCount: 4, name: 'Course.002', loaded: 3, total: 3 });
     assert.equal(isMegaUrl('https://mega.nz/file/a#key'), true);
     assert.equal(isMegaUrl('https://not-mega.nz/file/a#key'), false);
     await assert.rejects(downloadMega('https://mega.nz/file/test', directory), /key/i);

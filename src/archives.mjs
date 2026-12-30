@@ -110,10 +110,14 @@ export async function extractArchive(path, workspace, options) {
 
 export async function probeMedia(path, ffprobe, signal) {
   try {
-    const { stdout } = await run(ffprobe, ['-v', 'error', '-protocol_whitelist', 'file,pipe,concat', '-show_entries', 'format=duration,format_name:stream=index,codec_type,codec_name,duration', '-of', 'json', path], { signal, timeout: 30_000 });
+    const { stdout } = await run(ffprobe, ['-v', 'error', '-protocol_whitelist', 'file,pipe,concat', '-show_entries', 'format=duration,format_name:stream=index,codec_type,codec_name,duration:stream_disposition=attached_pic,still_image,timed_thumbnails', '-of', 'json', path], { signal, timeout: 30_000 });
     const info = JSON.parse(stdout);
     const audio = info.streams?.find((stream) => stream.codec_type === 'audio');
-    return audio ? { duration: Number(info.format?.duration || audio.duration) || 0, audioIndex: audio.index, format: info.format?.format_name || '' } : null;
+    if (!audio) return null;
+    const hasVideo = info.streams.some(({ codec_type, disposition = {} }) =>
+      codec_type === 'video' && !disposition.attached_pic && !disposition.still_image && !disposition.timed_thumbnails,
+    );
+    return { duration: Number(info.format?.duration || audio.duration) || 0, audioIndex: audio.index, format: info.format?.format_name || '', hasVideo };
   } catch (error) { if (signal?.aborted) throw error; return null; }
 }
 
@@ -147,8 +151,8 @@ export async function discoverMedia(paths, workspace, options) {
       return;
     }
     const details = await probeMedia(path, options.tools.ffprobe, options.signal);
-    if (details) media.push({ path, name: label, ...details });
-    else if (archiveExtension.test(path)) {
+    if (details?.hasVideo) media.push({ path, name: label, ...details });
+    else if (!details && archiveExtension.test(path)) {
       const output = await extractArchive(path, workspace, options);
       await visit(output, label, depth + 1);
     } else skipped.push(label);

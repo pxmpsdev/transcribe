@@ -18,7 +18,7 @@ process.on('SIGTERM', () => cancel.abort(new Error('Cancelled.')));
 
 function help() {
   console.log(`
-TRANSCRIBE · Local video and audio transcription
+TRANSCRIBE · Local video transcription
 
   transcribe                          Open the interactive menu
   transcribe "/path/to/Recording.ts"       Transcribe a file
@@ -189,21 +189,22 @@ async function main() {
   }
   if (positionals.length) { process.exitCode = await processSources(positionals); return; }
   if (!process.stdin.isTTY) { help(); return; }
+  ui.clearScreen();
   while (!cancel.signal.aborted) {
-    const history = await readHistory(options.output);
-    ui.header(options, history.reduce((total, item) => total + item.files.length, 0), Object.values(runtime).every(Boolean) && await hasModel(options.model));
-    const action = await ask({ type: 'select', message: 'What would you like to do?', choices: [
-      { title: 'Start transcription', description: 'File, folder, archive or MEGA link', value: 'new' },
-      { title: 'Saved transcripts', description: 'Browse by video name and date', value: 'history' },
-      { title: 'Settings', description: 'Language, timestamps, model and output', value: 'settings' },
+    ui.header(options, Object.values(runtime).every(Boolean) && await hasModel(options.model));
+    const action = await ask({ type: 'select', message: 'Main menu', choices: [
+      { title: 'Transcribe videos', description: 'File, folder, archive or MEGA link', value: 'new' },
+      { title: 'Saved transcripts', value: 'history' },
+      { title: 'Settings', value: 'settings' },
       { title: 'Check installation', value: 'doctor' },
       { title: 'Quit', value: 'quit' },
     ] });
     if (action === 'quit') break;
     try {
       if (action === 'doctor') { await diagnose(runtime, options.model); continue; }
-      if (action === 'history') { await browseHistory(options.output); continue; }
-      if (action === 'settings') { await settings(options); continue; }
+      if (action === 'history') { ui.clearScreen(); await browseHistory(options.output); continue; }
+      if (action === 'settings') { ui.clearScreen(); await settings(options); ui.clearScreen(); continue; }
+      ui.clearScreen();
       ui.section('NEW TRANSCRIPTION');
       ui.line('Drag in a file or folder, or paste a link.');
       ui.log('Multiple paths and entire MEGA folders are supported.');

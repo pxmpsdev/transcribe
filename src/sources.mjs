@@ -14,6 +14,7 @@ export async function downloadMega(url, directory, { signal, onProgress = () => 
   if (!parsed.hash || parsed.hash === '#') throw new Error('The MEGA link requires the full share key after #.');
   parsed.hostname = 'mega.nz';
   const root = megaFactory(parsed.toString());
+  log('MEGA · Reading the shared file list …');
   const selected = await root.loadAttributes();
   signal?.throwIfAborted();
   const files = [];
@@ -31,18 +32,22 @@ export async function downloadMega(url, directory, { signal, onProgress = () => 
   if (!files.length) throw new Error('The MEGA link contains no downloadable files.');
   await mkdir(directory, { recursive: true });
   await assertFreeSpace(directory, files.reduce((total, { file }) => total + (file.size || 0), 0));
-  log(`MEGA: ${files.length} file${files.length === 1 ? '' : 's'} to download.`);
   const pathsOut = [];
-  for (const { file, parents, name } of files) {
+  for (const [index, { file, parents, name }] of files.entries()) {
     signal?.throwIfAborted();
     const destination = join(directory, ...parents);
     await mkdir(destination, { recursive: true });
     const path = join(destination, name);
     const partial = `${path}.download`;
     let loaded = 0;
-    const download = file.download({ maxConnections: 2 });
-    download.on('data', (chunk) => { loaded += chunk.length; onProgress({ name, loaded, total: file.size || 0 }); });
+    const progress = { name, total: file.size || 0, fileIndex: index + 1, fileCount: files.length };
+    onProgress({ ...progress, loaded, started: true });
     try {
+      const download = file.download({ maxConnections: 2 });
+      download.on('data', (chunk) => {
+        loaded += chunk.length;
+        onProgress({ ...progress, loaded });
+      });
       await pipeline(download, createWriteStream(partial, { flags: 'wx' }), { signal });
       if (file.size && loaded !== file.size) throw new Error(`MEGA file ${name} was not fully downloaded.`);
       await rename(partial, path);

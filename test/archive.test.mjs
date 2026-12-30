@@ -42,6 +42,19 @@ test('ZIP extraction finds the TS audio track and skips a text document', async 
   assert.deepEqual(found.errors, []);
 });
 
+test('only videos with audio are selected from a mixed archive', async () => {
+  const zip = join(root, 'mixed.zip');
+  await writeFile(join(root, 'handout.pdf'), '%PDF-1.4\n%%EOF\n');
+  await run(runtime.ffmpeg, ['-v', 'error', '-i', clip, '-map', '0:a', '-c:a', 'copy', join(root, 'audio.m4a')]);
+  await run(runtime.ffmpeg, ['-v', 'error', '-i', clip, '-map', '0:v', '-c:v', 'copy', join(root, 'silent.ts')]);
+  await run(runtime.ffmpeg, ['-v', 'error', '-i', clip, '-map', '0:a', '-map', '0:v', '-c:a', 'libmp3lame', '-c:v', 'mjpeg', '-frames:v', '1', '-disposition:v', 'attached_pic', join(root, 'cover.mp3')]);
+  await run(runtime.sevenzip, ['a', '-tzip', zip, 'clip.ts', 'notes.txt', 'handout.pdf', 'audio.m4a', 'silent.ts', 'cover.mp3'], { cwd: root });
+  const found = await discoverMedia([zip], await workspace('mixed'), options());
+  assert.deepEqual(found.media.map(({ name }) => name), ['mixed.zip/clip.ts']);
+  assert.deepEqual(found.skipped.sort(), ['audio.m4a', 'cover.mp3', 'handout.pdf', 'notes.txt', 'silent.ts'].map((name) => `mixed.zip/${name}`));
+  assert.deepEqual(found.errors, []);
+});
+
 test('raw .001 parts are assembled once even when the second part is supplied first', async () => {
   const directory = join(root, 'raw-split');
   await mkdir(directory);

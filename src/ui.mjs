@@ -27,9 +27,20 @@ export function createUI({ stdout = process.stdout, stderr = process.stderr } = 
   const accent = (value) => paint(value, '35');
   const muted = (value) => paint(value, '90');
   const strong = (value) => paint(value, '1');
-  let timer, lastProgress = 0;
-  function clear() { if (animated) stderr.write('\r\x1b[2K'); }
+  let timer, lastProgress = 0, statusVisible = false;
+  function status(value) {
+    stderr.write(`\r\x1b[2K  ${value}`);
+    statusVisible = true;
+  }
+  function clear() {
+    if (statusVisible) stderr.write('\r\x1b[2K');
+    statusVisible = false;
+  }
   function stop() { clearInterval(timer); timer = undefined; clear(); }
+  function clearScreen() {
+    stop();
+    if (stdout.isTTY && process.env.TERM !== 'dumb') stdout.write('\x1b[2J\x1b[H');
+  }
   function line(value = '') { stop(); stdout.write(value ? `  ${value}\n` : '\n'); }
   function rule() { line(muted('─'.repeat(width()))); }
   function section(title) { line(); line(strong(title)); rule(); }
@@ -42,45 +53,53 @@ export function createUI({ stdout = process.stdout, stderr = process.stderr } = 
     let frame = 0;
     const render = () => {
       const elapsed = duration((performance.now() - start) / 1000);
-      stderr.write(`\r\x1b[2K  ${accent(frames[frame++ % frames.length])} ${short(label, width() - 13)} ${muted(elapsed)}`);
+      status(`${accent(frames[frame++ % frames.length])} ${short(label, width() - 13)} ${muted(elapsed)}`);
     };
     render();
     timer = setInterval(render, 120);
     timer.unref();
   }
-  function header(settings, count, ready) {
-    section(`${accent('TRANSCRIBE')}  ${muted('VIDEO → TEXT')}`);
-    line(`${paint(ready ? '● Ready' : '○ Check setup', ready ? '32' : '33')}  ${muted('Local on your Mac · no API key')}`);
-    line(`${languageNames[settings.language] || settings.language}  ${muted('·')}  Model ${settings.model}  ${muted('·')}  Timestamps ${settings.timestamps ? 'on' : 'off'}`);
-    line(muted(`${count} saved${count === 1 ? ' transcript' : ' transcripts'}`));
+  function header(settings, ready) {
+    section(`${accent('TRANSCRIBE')}  ${muted('Video to text')}`);
+    line(`${paint(ready ? '● Ready' : '○ Setup needed', ready ? '32' : '33')}  ${muted('·')}  ${settings.model}`);
+    line(muted(`Language ${languageNames[settings.language] || settings.language} · Timestamps ${settings.timestamps ? 'on' : 'off'}`));
     line();
   }
   function event(value) {
     switch (value.type) {
-      case 'preparing': section('01  PREPARING SOURCES'); log('Checking files, extracting archives and finding audio tracks …'); break;
+      case 'preparing': section('PREPARING SOURCES'); log('Downloading links and looking for videos with audio …'); break;
       case 'found':
-        section(`02  ${value.media.length} RECORDING${value.media.length === 1 ? '' : 'S'} FOUND`);
-        value.media.forEach((media, index) => line(`${muted(String(index + 1).padStart(2, '0'))}  ${short(media.title, width() - 16)}  ${muted(duration(media.duration))}`));
+        line(`${value.count} video${value.count === 1 ? '' : 's'} ready${value.skipped ? ` · ${value.skipped} skipped` : ''}`);
         break;
-      case 'file-start': section(`03  TRANSCRIPTION  ${value.index}/${value.total}`); line(strong(short(value.title, width()))); break;
+      case 'file-start': {
+        const label = `Video ${value.index}/${value.total}`;
+        line();
+        line(`${accent(label)}  ${strong(short(value.title, width() - label.length - 2))}`);
+        break;
+      }
       case 'audio-start': spinner('Preparing audio'); break;
       case 'recognition-start': spinner(`Recognizing speech · part ${value.index}/${value.total}`); break;
       case 'file-completed': line(`${paint('✓', '32')} ${value.words.toLocaleString('en-US')} words · ${duration(value.duration)} recording`); break;
       case 'file-error': line(`${paint('✗', '31')} ${short(value.error, width() - 3)}`); break;
     }
   }
-  function progress({ name, loaded, total }) {
-    if (!animated || Date.now() - lastProgress < 200) return;
-    stop();
+  function progress({ name, loaded, total, fileIndex, fileCount, started }) {
+    const label = fileCount ? `MEGA ${fileIndex}/${fileCount}` : 'Download';
+    if (!animated) {
+      if (started) log(`${label}  ${name}`);
+      return;
+    }
+    if (!started && Date.now() - lastProgress < 150 && !(total && loaded >= total)) return;
     lastProgress = Date.now();
-    const info = total ? `${Math.min(100, Math.floor(loaded / total * 100))} %` : `${(loaded / 1024 ** 2).toFixed(1)} MB`;
-    stderr.write(`\r\x1b[2K  ${accent('↓')} ${short(name, width() - 20)}  ${info} ${muted(`· ${(loaded / 1024 ** 2).toFixed(1)} MB`)}`);
+    const info = total ? `${Math.min(100, Math.floor(loaded / total * 100))}%` : `${(loaded / 1024 ** 2).toFixed(1)} MB`;
+    status(`${accent(label)}  ${short(name, width() - label.length - info.length - 4)}  ${muted(info)}`);
   }
   function summary(result, elapsed) {
     const successes = result.results.filter((entry) => entry.status === 'completed');
     section(successes.length ? `${paint('✓ COMPLETE', '32')}  ${successes.length} transcript${successes.length === 1 ? '' : 's'}` : paint('NO TRANSCRIPT CREATED', '31'));
     line(muted(`Elapsed ${duration(elapsed)} · ${successes.length ? 'Text files saved locally' : 'See the job report for details'}`));
-    for (const entry of successes) line(`${muted('•')} ${short(entry.output.split('/').pop(), width() - 3)}`);
+    for (const entry of successes.slice(0, 5)) line(`${muted('•')} ${short(entry.output.split('/').pop(), width() - 3)}`);
+    if (successes.length > 5) line(muted(`+ ${successes.length - 5} more in the output folder`));
     line();
     line(strong('Output folder'));
     stdout.write(`  ${accent(result.output)}\n`);
@@ -93,5 +112,5 @@ export function createUI({ stdout = process.stdout, stderr = process.stderr } = 
     }
     line();
   }
-  return { line, log, rule, section, header, event, progress, summary, stop, accent, muted, strong, width };
+  return { line, log, rule, section, header, event, progress, summary, stop, clearScreen, accent, muted, strong, width };
 }
