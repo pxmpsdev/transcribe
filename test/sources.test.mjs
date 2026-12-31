@@ -64,3 +64,56 @@ test('MEGA progress counts every file, including documents and archive volumes',
     await assert.rejects(downloadMega('https://mega.nz/file/test', directory), /key/i);
   } finally { await rm(directory, { recursive: true, force: true }); }
 });
+
+test('MEGA folder exclusions skip all descendants before transfers start', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'transcribe-exclude-'));
+  const transfers = [];
+  const file = (name, value) => ({ name, size: value.length, download() {
+    transfers.push(name);
+    return Readable.from([Buffer.from(value)]);
+  } });
+  const folder = (name, ...children) => ({ directory: true, name, children });
+  const root = folder('Course',
+    folder('Case Studies', file('Case.mp4', 'case'), folder('More', file('Extra.mp4', 'extra'))),
+    folder('Case Studies Bonus', file('Bonus.mp4', 'bonus')),
+  );
+  const progress = [];
+  try {
+    const paths = await downloadMega('https://mega.nz/folder/test#given-key', directory, {
+      megaFactory: () => ({ loadAttributes: async () => root }),
+      async excludeMegaFolders({ count, bytes, folders }) {
+        assert.deepEqual(transfers, []);
+        assert.equal(count, 3);
+        assert.equal(bytes, 14);
+        const cases = folders.find(({ label }) => label === 'Case Studies');
+        assert.equal(cases.count, 2);
+        assert.equal(cases.bytes, 9);
+        return [cases.path];
+      },
+      onProgress: (event) => progress.push(event),
+    });
+    assert.deepEqual(transfers, ['Bonus.mp4']);
+    assert.deepEqual(paths, [join(directory, 'Course', 'Case Studies Bonus', 'Bonus.mp4')]);
+    assert.equal(progress[0].fileCount, 1);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});
+
+test('MEGA quota errors still return fully downloaded files and remove partial downloads', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'transcribe-quota-'));
+  const first = { name: 'Lesson.mp4', size: 3, download: () => Readable.from([Buffer.from('abc')]) };
+  const second = { name: 'Interrupted.mp4', size: 5, download: () => Readable.from((async function* () {
+    yield Buffer.from('ab');
+    throw new Error('EOVERQUOTA (-17): Request over quota');
+  })()) };
+  const root = { directory: true, name: 'Course', children: [first, second] };
+  try {
+    const result = await prepareSources(['https://mega.nz/folder/test#given-key'], directory, {
+      megaFactory: () => ({ loadAttributes: async () => root }),
+    });
+    assert.match(result.errors[0].error, /MEGA transfer quota reached/);
+    assert.equal(result.paths.length, 1);
+    assert.equal(await readFile(result.paths[0], 'utf8'), 'abc');
+    assert.equal(result.labels.get(result.paths[0]), 'Course/Lesson.mp4');
+    await assert.rejects(readFile(join(directory, 'downloads', 'mega-1', 'Course', 'Interrupted.mp4.download')), { code: 'ENOENT' });
+  } finally { await rm(directory, { recursive: true, force: true }); }
+});

@@ -7,6 +7,7 @@ import prompts from 'prompts';
 import { tools } from '../src/process.mjs';
 import { localPath, projectRoot, parseInteractiveSources } from '../src/files.mjs';
 import { ensureModel, hasModel, models } from '../src/whisper.mjs';
+import { formatTransferSize } from '../src/sources.mjs';
 import { transcribe } from '../src/app.mjs';
 import { organizeHistory, readHistory } from '../src/history.mjs';
 import { createUI, duration, historyDate, languageNames, short } from '../src/ui.mjs';
@@ -46,6 +47,7 @@ TRANSCRIBE · Local video transcription
   Example: Why I Start With Mindset — 2026-12-27_16-06.txt
   Keep all archive parts together. Encrypted archives require
   your password (hidden input or TRANSCRIBE_ARCHIVE_PASSWORD).
+  In an interactive terminal, MEGA links let you exclude folders before downloading.
   Project: ${projectRoot}
 `);
 }
@@ -60,6 +62,28 @@ async function ask(question) {
   cancel.signal.throwIfAborted();
   if (result.value === undefined) throw new Error('Cancelled.');
   return result.value;
+}
+
+async function chooseMegaExclusions({ name, count, bytes, folders }) {
+  ui.section('MEGA DOWNLOAD');
+  ui.line(short(name, ui.width()));
+  ui.line(`${count} files · ${formatTransferSize(bytes)}`);
+  const action = await ask({ type: 'select', message: 'What should Transcribe download?', choices: [
+    { title: 'Download all files', value: 'all' },
+    { title: 'Exclude folders', description: 'Skip entire folders, including their subfolders', value: 'exclude' },
+  ] });
+  if (action === 'all') return [];
+  return ask({
+    type: 'multiselect',
+    message: 'Select folders to exclude',
+    hint: 'Space marks a folder to skip · Enter starts the download',
+    instructions: false,
+    choices: folders.toSorted((a, b) => a.label.localeCompare(b.label, 'en', { numeric: true })).map((folder) => ({
+      title: short(folder.label, ui.width() - 6),
+      description: `${folder.count} file${folder.count === 1 ? '' : 's'} · ${formatTransferSize(folder.bytes)}`,
+      value: folder.path,
+    })),
+  });
 }
 
 function openPath(path) {
@@ -163,6 +187,7 @@ async function main() {
     timestamps: values.timestamps, cpu: values.cpu, keepWork: values['keep-work'],
     maxExtractBytes: maxGb * 1024 ** 3, signal: cancel.signal, log: ui.log, onProgress: ui.progress, onEvent: ui.event,
     password: process.env.TRANSCRIBE_ARCHIVE_PASSWORD,
+    excludeMegaFolders: process.stdin.isTTY ? chooseMegaExclusions : undefined,
     askPassword: process.stdin.isTTY ? async (name, retry) => ask({ type: 'password', message: `${retry ? 'Re-enter password' : 'Archive password'} for ${name}` }) : undefined,
   };
   if (values.doctor || positionals[0] === 'doctor') { await diagnose(runtime, options.model); return; }

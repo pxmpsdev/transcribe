@@ -88,7 +88,9 @@ Model files are downloaded from the whisper.cpp model repository on Hugging Face
 - ZIP, RAR, 7z, TAR, GZIP, BZIP2 and XZ archives can be extracted recursively.
 - Multipart files such as `.001`, `.part01.rar`, `.r00` and `.z01` must be together with their other parts.
 - MEGA file, folder and selected subfolder links need the complete share key after `#`. A selected subfolder link processes that branch of the share. Direct HTTP(S) downloads are also supported.
+- In an interactive terminal, **Exclude folders** opens a checklist before download. Use Space to mark folders and Enter to start. Each folder shows its file count and size. Excluding a folder skips all of its descendants.
 - MEGA folders show the current file, its position in the batch and its download percentage, for example `MEGA 43/88  Lesson 12.ts  64%`. PDFs and other extras are included in the download count. Downloads are temporary unless you use `--keep-work`.
+- If MEGA stops a batch because its transfer quota is exhausted, Transcribe processes the files already downloaded in full and flags the run as partial. After the quota resets, run the remaining folders in smaller batches or provide files saved locally from the MEGA app.
 - Password-protected archives prompt for the password. For noninteractive use, set `TRANSCRIBE_ARCHIVE_PASSWORD` in the environment.
 
 A link to a streaming website or login page is not a direct download. Missing archive parts and unsupported codecs cannot be recovered automatically.
